@@ -1,0 +1,18 @@
+services:
+  ado-updater:
+    build: ./backend
+    env_file: .env
+    environment:
+      PORT: "${PORT:-3000}"
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    init: true
+
+  portal:
+    build: ./frontend
+    environment:
+      BACKEND_URL: "http://ado-updater:${PORT:-3000}"
+    ports:
+      - "127.0.0.1:${PORTAL_PORT:-8080}:8080"
+    depends_on: [ado-updater]
+    init: true

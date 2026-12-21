@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdoUpdater · Administration</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div><strong>AdoUpdater</strong><button id="logout" hidden>Sign out</button></div></header>
+<main>
+<form id="login">
+<small>ADMINISTRATION</small>
+<h1>Sign in</h1>
+<label>Admin key<input id="key" type="password" autocomplete="current-password" required></label>
+<button class="primary">Open portal →</button>
+</form>
+<p role="alert" id="error"></p>
+<section hidden id="workspace">
+<nav></nav>
+<div class="row"><h1 id="title"></h1><button class="primary" id="add"></button></div>
+<div id="records"></div>
+</section>
+</main>
+<dialog>
+<form id="editor">
+<h2></h2>
+<div id="fields"></div>
+<p role="alert" id="warning"></p>
+<footer><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save</button></footer>
+</form>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,46 @@
+:root { --blue:#0078d4; --deep-blue:#005a9e; --light-blue:#deecf9 }
+* { box-sizing:border-box }
+body { margin:0; background:white; color:#18263c; font:15px/1.5 system-ui,sans-serif }
+header { background:var(--blue); color:white }
+header div,main { width:min(1060px,92%); margin:auto }
+header div,.row,footer,nav { display:flex; align-items:center; gap:12px }
+header div,.row { justify-content:space-between; min-height:72px }
+strong { font-size:19px; letter-spacing:-.6px }
+main { padding:32px 0 }
+nav { border-bottom:1px solid #dae1eb; gap:4px; overflow:auto }
+button,input,select { font:inherit; color:inherit; padding:9px 13px; border:1px solid #d4dce6; border-radius:8px; background:white }
+button { cursor:pointer; font-size:14px; font-weight:600; white-space:nowrap }
+button:hover { background:var(--light-blue) }
+.primary:hover,#logout:hover { background:var(--deep-blue) }
+:focus-visible { outline:2px solid var(--deep-blue); outline-offset:2px }
+#logout:focus-visible { outline-color:white }
+nav button:focus-visible { outline-offset:-3px }
+nav button,#logout { background:transparent; border:none; color:inherit }
+nav button { border-radius:0; border-bottom:3px solid transparent; color:#59687d }
+nav .selected { border-color:var(--deep-blue); color:var(--deep-blue) }
+.primary { background:var(--blue); color:white; border-color:transparent }
+.danger,[role=alert] { color:#b32b40 }
+[role=alert]:empty { display:none }
+h1 { font-size:30px; letter-spacing:-1px; margin:26px 0 }
+h2 { margin-top:0 }
+#records,dialog,#login { background:white; border:1px solid #dee4ec; border-radius:15px; box-shadow:0 5px 16px #18365b06; overflow:auto }
+#login,dialog { width:min(430px,94%); padding:28px; color:inherit }
+#login { margin:8vh auto 0 }
+#login h1 { margin:6px 0 20px }
+#error,#records p { text-align:center; padding:24px }
+small { color:var(--deep-blue); font-weight:700; letter-spacing:1.4px }
+dialog::backdrop { background:#10233c70 }
+label { display:block; margin:13px 0; font-size:14px; font-weight:600 }
+input,select { display:block; width:100%; font-weight:400; margin-top:5px }
+input[type=checkbox] { display:inline; width:auto; margin-right:9px; accent-color:var(--blue) }
+footer { justify-content:flex-end; margin-top:24px }
+table { border-collapse:collapse; width:100%; text-align:left; white-space:nowrap; font-size:14px }
+th,td { padding:16px }
+th { color:#617087; background:#eff6fc; font-size:13px }
+td { border-top:1px solid #e9edf3 }
+td:first-child { font-weight:600 }
+td:last-child { text-align:right }
+td button { padding:5px 9px; margin-left:5px }
+span { background:#edf1f6; padding:4px 9px; border-radius:20px; font-size:12px }
+.active { background:var(--light-blue); color:var(--deep-blue) }
+@media(max-width:520px){nav button { padding:9px 6px } h1 { font-size:23px } }

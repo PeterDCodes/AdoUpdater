@@ -1,0 +1,5 @@
+*
+!default.conf.template
+!public/
+!public/**
+**/.env*
