@@ -1,8 +1,15 @@
+
 const { initialize } = require('./data');
 const express = require('express');
 const routes = require('./routes');
+const cors = require('cors');
+
 
 const app = express();
+
+// Enable CORS for all origins and routes
+app.use(cors());
+
 app.use('/api', require('./admin'));
 app.use(routes);
 
