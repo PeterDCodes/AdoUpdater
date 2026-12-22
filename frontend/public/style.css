@@ -1,46 +1,158 @@
-:root { --blue:#0078d4; --deep-blue:#005a9e; --light-blue:#deecf9 }
-* { box-sizing:border-box }
-body { margin:0; background:white; color:#18263c; font:15px/1.5 system-ui,sans-serif }
-header { background:var(--blue); color:white }
-header div,main { width:min(1060px,92%); margin:auto }
-header div,.row,footer,nav { display:flex; align-items:center; gap:12px }
-header div,.row { justify-content:space-between; min-height:72px }
-strong { font-size:19px; letter-spacing:-.6px }
-main { padding:32px 0 }
-nav { border-bottom:1px solid #dae1eb; gap:4px; overflow:auto }
-button,input,select { font:inherit; color:inherit; padding:9px 13px; border:1px solid #d4dce6; border-radius:8px; background:white }
-button { cursor:pointer; font-size:14px; font-weight:600; white-space:nowrap }
-button:hover { background:var(--light-blue) }
-.primary:hover,#logout:hover { background:var(--deep-blue) }
-:focus-visible { outline:2px solid var(--deep-blue); outline-offset:2px }
-#logout:focus-visible { outline-color:white }
-nav button:focus-visible { outline-offset:-3px }
-nav button,#logout { background:transparent; border:none; color:inherit }
-nav button { border-radius:0; border-bottom:3px solid transparent; color:#59687d }
-nav .selected { border-color:var(--deep-blue); color:var(--deep-blue) }
-.primary { background:var(--blue); color:white; border-color:transparent }
-.danger,[role=alert] { color:#b32b40 }
-[role=alert]:empty { display:none }
-h1 { font-size:30px; letter-spacing:-1px; margin:26px 0 }
-h2 { margin-top:0 }
-#records,dialog,#login { background:white; border:1px solid #dee4ec; border-radius:15px; box-shadow:0 5px 16px #18365b06; overflow:auto }
-#login,dialog { width:min(430px,94%); padding:28px; color:inherit }
-#login { margin:8vh auto 0 }
-#login h1 { margin:6px 0 20px }
-#error,#records p { text-align:center; padding:24px }
-small { color:var(--deep-blue); font-weight:700; letter-spacing:1.4px }
-dialog::backdrop { background:#10233c70 }
-label { display:block; margin:13px 0; font-size:14px; font-weight:600 }
-input,select { display:block; width:100%; font-weight:400; margin-top:5px }
-input[type=checkbox] { display:inline; width:auto; margin-right:9px; accent-color:var(--blue) }
-footer { justify-content:flex-end; margin-top:24px }
-table { border-collapse:collapse; width:100%; text-align:left; white-space:nowrap; font-size:14px }
-th,td { padding:16px }
-th { color:#617087; background:#eff6fc; font-size:13px }
-td { border-top:1px solid #e9edf3 }
-td:first-child { font-weight:600 }
-td:last-child { text-align:right }
-td button { padding:5px 9px; margin-left:5px }
-span { background:#edf1f6; padding:4px 9px; border-radius:20px; font-size:12px }
-.active { background:var(--light-blue); color:var(--deep-blue) }
-@media(max-width:520px){nav button { padding:9px 6px } h1 { font-size:23px } }
+:root {
+  --text: #334155;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --soft: #f8fafc;
+  --primary: #0078d4;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--soft);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+header { background: white; border-bottom: 1px solid var(--line) }
+header div, main { width: min(1200px, 92%); margin: auto }
+header div, .row, footer, nav, .controls { display: flex; align-items: center; gap: 12px }
+header div, .row { justify-content: space-between; min-height: 64px }
+header strong { font-size: 18px; letter-spacing: -.5px; font-weight: 650 }
+main { padding: 20px 0 48px }
+h1, h2, strong { color: #0f172a; font-weight: 600 }
+h1 { margin: 24px 0; font-size: 26px; letter-spacing: -.7px }
+h2 { margin: 0 0 16px; font-size: 18px; letter-spacing: -.3px }
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+  padding: 8px 12px;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+button, select { cursor: pointer }
+button { font-weight: 500; white-space: nowrap }
+button:hover { background: #f1f5f9 }
+button:disabled { cursor: default; opacity: .6 }
+.primary { background: var(--primary); border-color: transparent; color: white }
+.primary:hover { background: #005a9e }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+nav { gap: 0; border-bottom: 1px solid var(--line); overflow-x: auto }
+nav button, #logout, td button { background: transparent; border: none; box-shadow: none }
+nav button {
+  padding: 12px 16px;
+  color: #475569;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+nav button:focus-visible { outline-offset: -3px }
+nav .selected { color: var(--primary); border-color: var(--primary) }
+.danger, [role=alert] { color: var(--danger) }
+.danger:hover { background: #fef2f2 }
+[role=alert]:empty { display: none }
+
+#records, dialog, #login, #overview section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+#login, dialog { width: min(420px, 94%); padding: 26px; color: inherit }
+#login { margin: 10vh auto 0 }
+#login h1 { margin: 4px 0 20px }
+#login button { width: 100%; margin-top: 6px }
+small { color: var(--primary); font-weight: 600; letter-spacing: 1.3px }
+dialog { box-shadow: 0 16px 48px rgb(15 23 42 / 15%) }
+dialog::backdrop { background: rgb(15 23 42 / 36%) }
+label { display: block; margin: 16px 0; font-weight: 500 }
+input, select { display: block; width: 100%; margin-top: 6px; font-weight: 400 }
+input[type=checkbox] { display: inline; width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--primary) }
+footer { justify-content: flex-end; margin-top: 24px }
+#error, #records p { text-align: center; padding: 24px }
+
+table { border-collapse: collapse; width: 100%; text-align: left; white-space: nowrap }
+th, td { padding: 13px 16px }
+th { font-weight: 600; background: var(--soft) }
+td { border-top: 1px solid var(--line) }
+td:first-child { font-weight: 500 }
+th:last-child, td:last-child { text-align: right }
+td button { padding: 5px 9px; color: var(--primary) }
+td span { background: #f1f5f9; padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: 600 }
+td .active { background: #e5f3ff; color: #005a9e }
+
+.controls { flex-wrap: wrap; gap: 10px }
+.controls select { width: auto; margin: 0 }
+.controls span, #overview section span, #overview p, #fields p { font-size: 13px; color: var(--muted) }
+.controls span { order: -1; margin-right: 6px }
+#overview { font-variant-numeric: tabular-nums }
+.metrics, .charts { display: grid; gap: 16px }
+.metrics { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+.charts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 22px }
+#overview section { padding: 20px }
+.charts h2 { font-size: 16px }
+.charts p { margin: 6px 0 0 }
+.metrics h2 { font-size: 14px; font-weight: 500; color: #475569; margin-bottom: 6px; letter-spacing: normal }
+.metrics span { margin-left: 8px; white-space: nowrap }
+.metrics strong { font-size: 28px; letter-spacing: -.7px }
+
+.plot {
+  position: relative;
+  display: flex;
+  height: 180px;
+  margin: 24px 0 12px var(--scale-width);
+  border-bottom: 1px solid #cbd5e1;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.plot::before, .plot::after { position: absolute; right: calc(100% + 8px) }
+.plot::before { content: attr(data-max); top: -.75em }
+.plot::after { content: "0"; bottom: -.75em }
+.plot > div { flex: 1; display: flex; flex-direction: column-reverse; align-items: center }
+.plot > div:hover { background: #0078d410 }
+.plot > div > div { width: min(76%, 32px); min-height: 1px }
+.plot > div > div:last-child { border-radius: 3px 3px 0 0 }
+.success, .releases { background: var(--primary) }
+.failed { background: #dc3545 }
+
+.ranking {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(120px, 24%) 1fr;
+  gap: 14px 24px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.ranking h2 { grid-column: 1 / -1; margin: 0 0 4px }
+.ranking progress {
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #edf2f7;
+}
+.ranking progress::-webkit-progress-bar { background: transparent }
+.ranking progress::-webkit-progress-value { background: var(--primary); border-radius: 8px }
+.ranking progress::-moz-progress-bar { background: var(--primary); border-radius: 8px }
+
+@media (max-width: 1140px) {
+  .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (max-width: 760px) {
+  .row:has(.controls) { display: block; margin-bottom: 18px }
+  .controls span { order: 0 }
+  .charts { grid-template-columns: 1fr }
+}
+@media (max-width: 520px) {
+  nav button { font-size: 13px; padding: 10px 7px }
+  h1 { font-size: 22px; margin: 16px 0 }
+  .metrics { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #overview section { padding: 14px }
+  .ranking { gap: 12px }
+}

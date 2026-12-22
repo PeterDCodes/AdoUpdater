@@ -51,7 +51,7 @@ async function signedUrl(release, token, diagnostic) {
   return url;
 }
 
-exports.getRelease = async function (value) {
+exports.getRelease = async function (value, event = {}) {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
     return { status: 400, body: { error: 'name must be a non-empty project name' } };
   }
@@ -59,6 +59,8 @@ exports.getRelease = async function (value) {
   const release = await latestRelease(value);
   if (!release) return { status: 404, body: { error: 'No active release' } };
 
+  event.project = release.cd_project;
+  event.release = release.cd_release;
   const token = release.secret_ref && process.env[release.secret_ref];
   if (!token) return { status: 503, body: { error: 'Azure credential unavailable' } };
 

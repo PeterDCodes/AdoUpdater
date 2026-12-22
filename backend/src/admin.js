@@ -41,6 +41,12 @@ function active(value) {
   return value;
 }
 
+router.get('/overview', async (req, res) => {
+  const days = req.query.days ?? '30';
+  if (!['7', '30', '90'].includes(days)) fail('Choose 7, 30 or 90 days.');
+  res.json(await require('./overview').overview(Number(days), configured));
+});
+
 const resources = {
   projects: {
     table: 'projects', id: 'cd_project',

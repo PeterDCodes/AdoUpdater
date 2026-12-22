@@ -35,7 +35,8 @@ function request(method, path, body, status, key = 'test-key') {
   });
 }
 
-test('release requires a single nonblank name', async () => {
+test('release requires a single nonblank name', async t => {
+  t.mock.method(db, 'query', async () => ({ rows: [] }));
   for (const query of ['', '?cd_project=1', '?name=%20', '?name=a&name=b']) {
     await request('GET', '/release' + query, null, 400);
   }
@@ -88,6 +89,18 @@ test('authenticated project, release and credential lifecycle', {
   assert.deepEqual(await request('GET', credentials, null, 200),
     [{ cd_credential: 1, ...credential, configured: true }]);
   assert.equal((await latestRelease('Phones')).secret_ref, 'ADO_PAT_TEST');
+  await request('GET', '/api/overview', null, 401, 'wrong');
+  await request('GET', '/api/overview?days=8', null, 400);
+  await db.query("INSERT INTO update_request (cd_project, status, requested_at) VALUES (1,200,now()), (1,200,now() - interval '10 days')");
+  const week = await request('GET', '/api/overview?days=7', null, 200);
+  assert.equal(week.daily.length, 7);
+  assert.equal(week.requests, 4);
+  assert.equal(week.failed, 3);
+  assert.equal(week.ready, 1);
+  assert.equal(week.attention, 1);
+  assert.equal(week.projects[0].credential, 'Expiring soon');
+  assert.equal(week.projects[0].requests, 3);
+  assert.equal((await request('GET', '/api/overview', null, 200)).requests, 5);
   await request('PUT', credentials + '/1', { ...credential, is_active: 0 }, 204);
   for (const path of [credentials, releases, projects]) {
     await request('DELETE', path + '/1', null, 204);

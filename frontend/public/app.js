@@ -20,7 +20,7 @@ const pages = {
     fields: { cd_project: 'Project', secret_ref: 'Token variable', expires_at: 'Expires (local)', is_active: 'Active' }
   }
 };
-let key = '', page = 'projects', data;
+let key = '', page = 'overview', data, days = 30, generation = 0;
 const dialog = $('dialog');
 const dates = ['published_at', 'expires_at'];
 
@@ -63,15 +63,36 @@ function projectName(project) {
   return project.ds_project_name + ' (#' + project.cd_project + ')';
 }
 
+function timeLeft(seconds) {
+  if (seconds <= 0) return 'Expired';
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return Math.floor(hours / 24) + 'd ' + hours % 24 + 'h';
+  if (hours) return hours + 'h ' + minutes % 60 + 'm';
+  return minutes ? minutes + 'm' : '<1m';
+}
+
+let credentialTimer;
 function render() {
-  const { name, id, fields } = pages[page];
+  clearInterval(credentialTimer);
+  generation++;
   $('nav').replaceChildren();
-  for (const [path, spec] of Object.entries(pages)) {
-    const tab = element('button', spec.name + 's');
+  for (const [path, spec] of Object.entries({ overview: {}, ...pages })) {
+    const tab = element('button', spec.name ? spec.name + 's' : 'Overview');
     if (path === page) tab.className = 'selected';
     tab.onclick = () => { page = path; render(); };
     $('nav').append(tab);
   }
+  $('#overview')?.remove();
+  $('.controls')?.remove();
+  $('#records').hidden = page === 'overview';
+  if (page === 'overview') {
+    $('#title').textContent = 'Overview';
+    $('#add').hidden = true;
+    showOverview(generation);
+    return;
+  }
+  const { name, id, fields } = pages[page];
   $('#title').textContent = name + 's';
   const needsProject = page !== 'projects' && !data.projects.length;
   $('#add').hidden = needsProject;
@@ -86,7 +107,13 @@ function render() {
   const heading = table.createTHead().insertRow();
   const columns = { ...fields };
   if (page === 'projects') columns.cd_project = 'ID';
-  if (page === 'credentials') columns.configured = 'Token';
+  const updates = [];
+  if (page === 'credentials') {
+    delete columns.is_active;
+    columns.time_left = 'Time left';
+    columns.is_active = fields.is_active;
+    columns.configured = 'Token';
+  }
   for (const label of [...Object.values(columns), 'Actions']) heading.append(element('th', label));
   const body = table.createTBody();
   for (const item of data[page]) {
@@ -99,11 +126,19 @@ function render() {
         cell.textContent = project ? projectName(project) : value;
       } else if (dates.includes(field)) cell.textContent = new Date(value * 1000).toLocaleString();
       else if (field === 'configured') cell.textContent = value ? 'Configured' : 'Missing';
-      else if (field === 'is_active') {
-        const expired = item.expires_at <= Date.now() / 1000;
-        const badge = element('span', !value ? 'Inactive' : expired ? 'Expired' : 'Active');
-        if (value && !expired) badge.className = 'active';
+      else if (field === 'time_left') {
+        updates.push(now => { cell.textContent = timeLeft(item.expires_at - now); });
+      } else if (field === 'is_active') {
+        const badge = element('span', value ? 'Active' : 'Inactive');
+        if (value) badge.className = 'active';
         cell.append(badge);
+        if (value && page === 'credentials') {
+          updates.push(now => {
+            const expired = item.expires_at <= now;
+            badge.textContent = expired ? 'Expired' : 'Active';
+            badge.className = expired ? '' : 'active';
+          });
+        }
       } else cell.textContent = value;
     }
     const change = element('button', 'Edit');
@@ -119,11 +154,20 @@ function render() {
     };
     row.insertCell().append(change, remove);
   }
+  if (updates.length) {
+    const tick = () => {
+      const now = Date.now() / 1000;
+      for (const update of updates) update(now);
+    };
+    tick();
+    credentialTimer = setInterval(tick, 10000);
+  }
   records.append(table);
 }
 
 function edit(item = {}) {
   const { name, id, fields } = pages[page];
+  generation++;
   const defaults = { artifact_name: 'dist', published_at: Math.floor(Date.now() / 1000), secret_ref: 'ADO_PAT' };
   $('h2').textContent = (item[id] ? 'Edit ' : 'Add ') + name.toLowerCase();
   $('#warning').textContent = '';
@@ -180,4 +224,95 @@ function edit(item = {}) {
     finally { $('#save').disabled = false; }
   };
   dialog.showModal();
+}
+
+function panel(parent, title) {
+  const section = element('section', '');
+  section.append(element('h2', title));
+  parent.append(section);
+  return section;
+}
+
+function chart(parent, title, points, keys) {
+  const section = panel(parent, title);
+  const max = Math.max(1, ...points.map(p => keys.reduce((n, key) => n + p[key], 0)));
+  const plot = element('div', '');
+  plot.className = 'plot';
+  plot.dataset.max = max.toLocaleString();
+  plot.style.setProperty('--scale-width', (plot.dataset.max.length + 2) + 'ch');
+  for (const point of points) {
+    const column = element('div', '');
+    column.title = [point.date, ...keys.map(k => k + ': ' + point[k])].join(' · ');
+    column.setAttribute('aria-label', column.title);
+    column.setAttribute('role', 'img');
+    for (const key of keys) {
+      const bar = element('div', '');
+      if (!point[key]) continue;
+      bar.className = key;
+      bar.style.height = (100 * point[key] / max) + '%';
+      column.append(bar);
+    }
+    plot.append(column);
+  }
+  section.append(plot, element('span', points[0].date + ' – ' + points.at(-1).date + ' UTC'));
+}
+
+async function showOverview(current) {
+  const root = element('div', '');
+  root.id = 'overview';
+  $('#workspace').append(root);
+  const controls = element('div', '');
+  controls.className = 'controls';
+  const range = element('select', '');
+  range.setAttribute('aria-label', 'Activity period');
+  for (const n of [7, 30, 90]) range.add(new Option('Last ' + n + ' days', n, false, n === days));
+  range.onchange = () => { days = Number(range.value); render(); };
+  const reload = element('button', 'Refresh');
+  reload.onclick = refresh;
+  const message = element('span', 'Loading overview…');
+  message.setAttribute('role', 'status');
+  controls.append(range, reload, message);
+  $('.row').append(controls);
+  let result;
+  try {
+    result = await api('overview?days=' + days);
+  } catch (error) {
+    message.textContent = error.message;
+    return;
+  }
+  if (current !== generation) return;
+  const { now, daily, projects, requests, failed, active, ready } = result;
+  message.textContent = 'Updated ' + new Date(now * 1000).toLocaleString();
+  const cards = element('div', '');
+  cards.className = 'metrics';
+  root.append(cards);
+  const expired = data.credentials.filter(item => item.expires_at <= now).length;
+  for (const [label, value, detail] of [
+    ['Projects', projects.length], ['Deployment ready', ready], ['Active releases', active],
+    ['Credentials', data.credentials.length, expired + ' expired'],
+    ['Update requests', requests], ['Success rate', requests ?
+      (100 * (requests - failed) / requests).toFixed(1) + '%' : '—']
+  ]) {
+    const card = panel(cards, label);
+    card.append(element('strong', value));
+    if (detail) card.append(element('span', detail));
+  }
+  root.append(element('p', 'Success means a download link was issued. Readiness checks release and credential settings.'));
+  const charts = element('div', '');
+  charts.className = 'charts';
+  root.append(charts);
+  chart(charts, 'Update requests', daily, ['success', 'failed']);
+  charts.firstChild.append(element('p', (requests - failed) + ' links issued (blue) · ' + failed + ' failed (red)'));
+  chart(charts, 'Releases published', daily, ['releases']);
+  const ranking = panel(charts, 'Requests by project');
+  ranking.className = 'ranking';
+  const sorted = [...projects].sort((a, b) => b.requests - a.requests);
+  for (const p of sorted.filter(p => p.requests)) {
+    const bar = element('progress', '');
+    bar.setAttribute('aria-label', p.name + ' · ' + p.requests);
+    bar.max = sorted[0].requests;
+    bar.value = p.requests;
+    ranking.append(element('div', p.name + ' · ' + p.requests), bar);
+  }
+  if (!sorted[0]?.requests) ranking.append('No project activity yet.');
 }
