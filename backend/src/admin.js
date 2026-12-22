@@ -1,6 +1,6 @@
 const express = require('express');
 const { timingSafeEqual } = require('node:crypto');
-const { resourceQueries } = require('./data');
+const { db, resourceQueries } = require('./data');
 const router = express.Router();
 
 function fail(message, status = 400) {
@@ -44,7 +44,7 @@ function active(value) {
 router.get('/overview', async (req, res) => {
   const days = req.query.days ?? '30';
   if (!['7', '30', '90'].includes(days)) fail('Choose 7, 30 or 90 days.');
-  res.json(await require('./overview').overview(Number(days), configured));
+  res.json(await require('./overview').overview(Number(days)));
 });
 
 const resources = {
@@ -59,13 +59,9 @@ const resources = {
   },
   credentials: {
     table: 'credential', id: 'cd_credential',
-    fields: { cd_project: integer, secret_ref: string, expires_at: timestamp, is_active: active }
+    fields: { cd_project: integer, expires_at: timestamp, is_active: active }
   }
 };
-
-function configured(ref) {
-  return /^ADO_PAT(?:_[A-Z0-9_]+)?$/.test(ref) && Boolean(process.env[ref]);
-}
 
 // SQL identifiers come exclusively from the fixed resource definitions.
 for (const [path, { table, id, fields }] of Object.entries(resources)) {
@@ -73,25 +69,38 @@ for (const [path, { table, id, fields }] of Object.entries(resources)) {
   const records = resourceQueries(table, id, names);
 
   router.get('/' + path, async (req, res) => {
-    const rows = await records.list();
-    if (path === 'credentials') {
-      for (const row of rows) row.configured = configured(row.secret_ref);
-    }
-    res.json(rows);
+    res.json(await records.list());
   });
 
   async function save(req, res) {
     const values = names.map(name => fields[name](req.body?.[name]));
+    let writer = records;
     if (path === 'credentials') {
-      const [, ref, expiry, enabled] = values;
-      if (!/^ADO_PAT(?:_[A-Z0-9_]+)?$/.test(ref)) fail('Use ADO_PAT or ADO_PAT_NAME.');
-      if (enabled && !configured(ref)) fail('Configure this token in the backend environment first.');
+      const [project, expiry, enabled] = values;
       if (enabled && expiry <= Date.now() / 1000) fail('Choose a future expiry.');
+      const token = req.body.token;
+      if (req.method === 'PUT' && (token === undefined || token === '')) {
+        const key = integer(Number(req.params.id));
+        const result = await db.query(
+          'UPDATE credential SET expires_at=$2, is_active=$3 WHERE cd_project=$1 AND cd_credential=$4',
+          [...values, key]);
+        if (!result.rowCount) {
+          if (!(await db.query('SELECT 1 FROM credential WHERE cd_credential=$1', [key])).rowCount) {
+            fail('Record missing.', 404);
+          }
+          fail('Enter a new token when changing projects.');
+        }
+        return res.sendStatus(204);
+      }
+      if (typeof token !== 'string' || !/^[!-~]{1,255}$/.test(token)) fail('Enter a valid token.');
+      const encrypted = require('./tokens').encrypt(token, project);
+      writer = resourceQueries(table, id, [...names, ...Object.keys(encrypted)]);
+      values.push(...Object.values(encrypted));
     }
     if (req.method === 'POST') {
-      return res.status(201).json(await records.insert(values));
+      return res.status(201).json(await writer.insert(values));
     }
-    if (!await records.update(values, integer(Number(req.params.id)))) fail('Record missing.', 404);
+    if (!await writer.update(values, integer(Number(req.params.id)))) fail('Record missing.', 404);
     res.sendStatus(204);
   }
 

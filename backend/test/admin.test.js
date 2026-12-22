@@ -8,7 +8,7 @@ const schema = 'ado_test_' + require('node:crypto').randomBytes(10).toString('he
 process.env.PGOPTIONS = '-c search_path=' + schema;
 const { db, initialize, latestRelease } = require('../src/data');
 process.env.ADMIN_KEY = 'test-key';
-process.env.ADO_PAT_TEST = 'private-value';
+const tokens = require('../src/tokens');
 const app = express();
 app.use('/api', require('../src/admin'));
 app.use(require('../src/routes'));
@@ -58,6 +58,7 @@ test('authenticated project, release and credential lifecycle', {
     try { await db.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE'); }
     finally { await db.end(); }
   });
+  require('../key-fixture')(t);
   await db.query('CREATE SCHEMA ' + schema);
 
   await initialize();
@@ -81,14 +82,27 @@ test('authenticated project, release and credential lifecycle', {
   await request('GET', '/release?name=Tablet', null, 404);
   await request('GET', '/release?name=Phones', null, 503);
   await request('DELETE', projects + '/1', null, 409);
-  const credential = { cd_project: 1, secret_ref: 'ADO_PAT_TEST',
-    expires_at: Math.floor(Date.now() / 1000) + 3600, is_active: 1 };
-  await request('POST', credentials, { ...credential, secret_ref: 'ADMIN_KEY' }, 400);
-  await request('POST', credentials, { ...credential, expires_at: 1 }, 400);
-  await request('POST', credentials, credential, 201);
-  assert.deepEqual(await request('GET', credentials, null, 200),
-    [{ cd_credential: 1, ...credential, configured: true }]);
-  assert.equal((await latestRelease('Phones')).secret_ref, 'ADO_PAT_TEST');
+  await db.query(`
+    ALTER TABLE credential DROP COLUMN token_ciphertext, DROP COLUMN token_iv,
+      DROP COLUMN token_auth_tag, DROP COLUMN token_hash, ADD COLUMN token_hash text,
+      ADD COLUMN secret_ref text NOT NULL;
+    INSERT INTO credential (cd_credential,cd_project,secret_ref,expires_at) VALUES (99,1,'legacy',1)`);
+  await initialize();
+  assert.deepEqual(await request('GET', credentials, null, 200), []);
+  const credential = { cd_project: 1, expires_at: Math.floor(Date.now() / 1000) + 3600, is_active: 1 };
+  const create = { ...credential, token: 'private-token' };
+  await request('POST', credentials, credential, 400);
+  await request('POST', credentials, { ...create, expires_at: 1 }, 400);
+  assert.deepEqual(await request('POST', credentials, create, 201), { cd_credential: 1 });
+  await initialize();
+  assert.deepEqual(await request('GET', credentials, null, 200), [{ cd_credential: 1, ...credential }]);
+  await request('PUT', credentials + '/1', { ...credential, token: '' }, 204);
+  const row = await latestRelease('Phones');
+  assert.equal(row.token_ciphertext.includes(create.token), false);
+  assert.equal(tokens.decrypt(row), create.token);
+  await request('PUT', credentials + '/1', { ...credential, token: 'replacement' }, 204);
+  assert.equal(tokens.decrypt(await latestRelease('Phones')), 'replacement');
+  await request('POST', credentials, create, 409);
   await request('GET', '/api/overview', null, 401, 'wrong');
   await request('GET', '/api/overview?days=8', null, 400);
   await db.query("INSERT INTO update_request (cd_project, status, requested_at) VALUES (1,200,now()), (1,200,now() - interval '10 days')");

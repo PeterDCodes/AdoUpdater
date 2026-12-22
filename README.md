@@ -17,7 +17,17 @@ cp .env-example .env
 openssl rand -hex 32
 ```
 
-Paste the generated value into `ADMIN_KEY` in `.env`. For live downloads, also set `ADO_PAT` to an Azure DevOps personal access token with access to the build and artifact.
+Paste the generated value into `ADMIN_KEY` in `.env`. Generate a separate binary key once, outside the repository. Never overwrite an existing key.
+
+```sh
+(umask 077; set -C; mkdir -p "$HOME/.config/adoupdater" && openssl rand 32 > "$HOME/.config/adoupdater/credential.key")
+```
+
+Set `CREDENTIAL_KEY_PATH` in `.env` to the absolute host path of that file. Compose mounts it read-only into the backend. Give the backend user (container UID 1000) read access, keeping the file private. Startup requires exactly 32 raw bytes. Back up the key separately from PostgreSQL. A different key of the same length passes startup checks but cannot decrypt existing tokens.
+
+**Upgrade warning** — First startup deletes all legacy credential records. Remove old Azure token settings from the environment, recreate the containers and enter freshly issued tokens in the portal. Revoke retired tokens in Azure DevOps. Downloads return 503 until credentials are active again.
+
+To rotate the file key, schedule downtime, back up the database and old key, generate a new file at a new path, change the path and recreate the backend. Replace every token through Edit, verify downloads, then retire the previous key in accordance with backup retention. Metadata edits alone do not re-encrypt tokens.
 
 Set these connection variables in the root `.env`. Replace the examples with your PostgreSQL settings.
 
@@ -46,7 +56,7 @@ docker compose ps
 | Web portal | [localhost:8080](http://localhost:8080) | Sign in with `ADMIN_KEY`. Sign out or reload to clear the key from memory. |
 | Express API | [localhost:3000/release?name=Tier1%20Android%20Tablet](http://localhost:3000/release?name=Tier1%20Android%20Tablet) | Use the unique project name from the portal. A fresh database returns 404 until you add an active release. |
 
-The portal runs on Nginx and forwards `/api/` requests to Express. Only the backend reads the Azure tokens and PostgreSQL database. Both services bind to localhost by default. Add HTTPS and access controls before exposing them to other machines.
+The portal runs on Nginx and forwards `/api/` requests to Express. Only the backend reads the Azure tokens and PostgreSQL database. Both services bind to localhost by default. Keep both ports private. Remote administration requires an HTTPS reverse proxy with access controls. Disable request body and authorization header logging. The portal refuses sign-in outside a secure browser context.
 
 Run `docker compose down` to stop both services. The external PostgreSQL server continues running.
 
@@ -54,24 +64,24 @@ Run `docker compose down` to stop both services. The external PostgreSQL server 
 
 1. In **Projects**, add a unique project name, Azure DevOps organization and project name.
 2. In **Releases**, select the project and enter the version, Azure build ID, artifact name (usually `dist`) and publication time. Check **Active**. The latest active publication time wins, even if it is in the future.
-3. In **Credentials**, select the project, enter the variable name `ADO_PAT`, set the token expiry and check **Active**. Keep the token itself in `.env`. “Configured” means the variable has a value. Azure checks the token when a client requests a download.
+3. In **Credentials**, select the project, paste a personal access token with build and artifact read access, enter its actual expiry and check **Active**. Azure validates the token when a download is requested.
 4. Request the release using your URL-encoded project name.
 
 ```sh
 curl 'http://localhost:3000/release?name=Tier1%20Android%20Tablet'
 ```
 
-For separate tokens, use names such as `ADO_PAT_MOBILE`. Suffixes may contain uppercase letters, numbers and underscores. Disable the previous credential before activating another for the same project. After adding or rotating a token in `.env`, run `docker compose up -d --force-recreate ado-updater`.
+Edit a credential to replace its token without restarting. Leave the token blank to keep it for the same project. Disable the previous credential before activating another for that project. Deleting a record does not revoke the token in Azure.
 
 ## PostgreSQL tables
 
-The backend applies the [schema](backend/src/sql/001_schema.sql) at startup. Existing installations automatically rename `projects.name` to `ds_project_name`. Resolve any duplicate names before upgrading or the unique index will fail and the migration will roll back. Run the optional [development seed](backend/src/sql/002_seed.sql) in a PostgreSQL client against a development database after startup. It adds a sample project with release 1.0.2 active and its credential disabled. All three tables use `cd_project` to identify the project.
+The backend applies the [schema](backend/src/sql/001_schema.sql) at startup. Existing installations automatically rename `projects.name` to `ds_project_name`. Resolve any duplicate names before upgrading or the unique index will fail and the migration will roll back. Run the optional [development seed](backend/src/sql/002_seed.sql) in a PostgreSQL client against a development database after startup. It adds a sample project with release 1.0.2 active and no credentials. All three tables use `cd_project` to identify the project.
 
 | Table | Purpose |
 | --- | --- |
 | `projects` | Maps each local project ID and unique `ds_project_name` to an Azure DevOps organization and project. |
 | `ota_release` | Records each version, build ID, artifact name, publication time and active status. |
-| `credential` | Stores the token environment variable name in `secret_ref`, its expiry and active status. Each project can have one active credential. |
+| `credential` | Stores AES-256-GCM ciphertext, nonce, authentication tag, keyed SHA-256 fingerprint, expiry and active status. HKDF derives separate encryption and fingerprint keys. Each project can have one active credential. |
 
 ## Express API
 
@@ -107,7 +117,7 @@ Send `Authorization: Bearer <ADMIN_KEY>` with every management request. An empty
 | --- | --- | --- |
 | `/api/projects` | `cd_project` | `ds_project_name`, `ado_organization`, `ado_project` |
 | `/api/releases` | `cd_release` | `cd_project`, `version`, `ado_build_id`, `artifact_name`, `published_at`, `is_active` |
-| `/api/credentials` | `cd_credential` | `cd_project`, `secret_ref`, `expires_at`, `is_active` |
+| `/api/credentials` | `cd_credential` | `cd_project`, `token` (write-only, required on creation and project changes), `expires_at`, `is_active` |
 
 Use `GET` to list records and `POST` to create one. Append the record ID for `PUT` or `DELETE`, for example `PUT /api/releases/2`. Send JSON with all editable fields for updates. Use Unix timestamps in seconds and numeric `0` or `1` for `is_active`.
 
