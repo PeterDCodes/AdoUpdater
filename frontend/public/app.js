@@ -20,7 +20,7 @@ const pages = {
     fields: { cd_project: 'Project', secret_ref: 'Token variable', expires_at: 'Expires (local)', is_active: 'Active' }
   }
 };
-let key = '', page = 'projects', data;
+let key = '', page = 'overview', data, days = 30, generation = 0;
 const dialog = $('dialog');
 const dates = ['published_at', 'expires_at'];
 
@@ -64,14 +64,23 @@ function projectName(project) {
 }
 
 function render() {
-  const { name, id, fields } = pages[page];
+  generation++;
   $('nav').replaceChildren();
-  for (const [path, spec] of Object.entries(pages)) {
-    const tab = element('button', spec.name + 's');
+  for (const [path, spec] of Object.entries({ overview: {}, ...pages })) {
+    const tab = element('button', spec.name ? spec.name + 's' : 'Overview');
     if (path === page) tab.className = 'selected';
     tab.onclick = () => { page = path; render(); };
     $('nav').append(tab);
   }
+  $('#overview')?.remove();
+  $('#records').hidden = page === 'overview';
+  if (page === 'overview') {
+    $('#title').textContent = 'Overview';
+    $('#add').hidden = true;
+    showOverview(generation);
+    return;
+  }
+  const { name, id, fields } = pages[page];
   $('#title').textContent = name + 's';
   const needsProject = page !== 'projects' && !data.projects.length;
   $('#add').hidden = needsProject;
@@ -123,7 +132,7 @@ function render() {
 }
 
 function edit(item = {}) {
-  const { name, id, fields } = pages[page];
+  generation++;
   const defaults = { artifact_name: 'dist', published_at: Math.floor(Date.now() / 1000), secret_ref: 'ADO_PAT' };
   $('h2').textContent = (item[id] ? 'Edit ' : 'Add ') + name.toLowerCase();
   $('#warning').textContent = '';
@@ -180,4 +189,118 @@ function edit(item = {}) {
     finally { $('#save').disabled = false; }
   };
   dialog.showModal();
+}
+
+function panel(parent, title) {
+  const section = element('section', '');
+  section.append(element('h2', title));
+  parent.append(section);
+  return section;
+}
+
+function chart(parent, title, points, keys) {
+  const section = panel(parent, title);
+  const max = Math.max(1, ...points.map(p => keys.reduce((n, key) => n + p[key], 0)));
+  const plot = element('div', '');
+  plot.className = 'plot';
+  for (const point of points) {
+    const column = element('div', '');
+    column.title = [point.date, ...keys.map(k => k + ': ' + point[k])].join(' · ');
+    column.setAttribute('aria-label', column.title);
+    column.setAttribute('role', 'img');
+    for (const key of keys) {
+      const bar = element('div', '');
+      bar.className = key;
+      bar.style.height = (100 * point[key] / max) + '%';
+      column.append(bar);
+    }
+    plot.append(column);
+  }
+  section.append(plot, element('span', points[0].date + ' – ' + points.at(-1).date + ' UTC'));
+}
+
+async function showOverview(current) {
+  const root = element('div', '');
+  root.id = 'overview';
+  $('#workspace').append(root);
+  const controls = element('div', '');
+  controls.className = 'controls';
+  const range = element('select', '');
+  range.setAttribute('aria-label', 'Activity period');
+  for (const n of [7, 30, 90]) range.add(new Option('Last ' + n + ' days', n, false, n === days));
+  range.onchange = () => { days = Number(range.value); render(); };
+  const reload = element('button', 'Refresh');
+  reload.onclick = render;
+  const message = element('span', 'Loading overview…');
+  message.setAttribute('role', 'status');
+  controls.append(range, reload, message);
+  root.append(controls);
+  let result;
+  try {
+    result = await api('overview?days=' + days);
+  } catch (error) {
+    message.textContent = error.message;
+    return;
+  }
+  if (current !== generation) return;
+  const { now, daily, projects, requests, failed, active, ready, attention } = result;
+  message.textContent = 'Updated ' + new Date(now * 1000).toLocaleString();
+  const cards = element('div', '');
+  cards.className = 'metrics';
+  root.append(cards);
+  for (const [label, value] of [
+    ['Projects', projects.length], ['Deployment ready', ready], ['Active releases', active],
+    ['Update requests', requests], ['Success rate', requests ?
+      (100 * (requests - failed) / requests).toFixed(1) + '%' : '—'], ['Needs attention', attention]
+  ]) panel(cards, label).append(element('strong', value));
+  root.append(element('p', 'Success means a download link was issued. Readiness checks release and credential settings.'));
+  const charts = element('div', '');
+  charts.className = 'charts';
+  root.append(charts);
+  chart(charts, 'Update requests', daily, ['success', 'failed']);
+  charts.firstChild.append(element('p', (requests - failed) + ' links issued (blue) · ' + failed + ' failed (red)'));
+  chart(charts, 'Releases published', daily, ['releases']);
+  const ranking = panel(charts, 'Requests by project');
+  const sorted = [...projects].sort((a, b) => b.requests - a.requests);
+  for (const p of sorted.filter(p => p.requests)) {
+    const bar = element('progress', '');
+    bar.max = sorted[0].requests;
+    bar.value = p.requests;
+    ranking.append(element('div', p.name + ' · ' + p.requests), bar);
+  }
+  if (!sorted[0]?.requests) ranking.append('No project activity yet.');
+
+  const alerts = panel(root, 'Needs attention');
+  if (!attention && !failed) alerts.append('No issues detected.');
+  if (failed) alerts.append(element('p', failed + ' failed requests in this period, including unknown projects.'));
+  const status = panel(root, 'Deployment status');
+  for (const path of ['projects', 'releases', 'credentials']) {
+    const button = element('button', 'Manage ' + path);
+    button.onclick = () => { page = path; render(); };
+    status.append(button);
+  }
+  if (!projects.length) {
+    status.append(element('p', 'Create a project to see deployment status.'));
+    return;
+  }
+  const table = element('table', '');
+  const header = table.createTHead().insertRow();
+  for (const label of ['Project', 'Version', 'Build', 'Published (local)', 'Credential', 'Status']) {
+    header.append(element('th', label));
+  }
+  const body = table.createTBody();
+  for (const p of projects) {
+    const issues = [];
+    if (!p.active) issues.push('No active release');
+    if (p.credential !== 'Valid') issues.push('Credential: ' + p.credential);
+    if (p.failed) issues.push(p.failed + ' failed requests');
+    if (issues.length) alerts.append(element('p', p.name + ' — ' + issues.join(' · ')));
+    const row = body.insertRow();
+    for (const value of [p.name, p.version, p.build, p.active ?
+      new Date(p.published * 1000).toLocaleString() : null, p.credential, p.ready ? 'Ready' : 'Blocked']) {
+      row.insertCell().textContent = value ?? '—';
+    }
+    row.lastChild.className = p.ready ? 'ready' : 'danger';
+  }
+  status.append(table);
 }

@@ -56,4 +56,13 @@ CREATE TABLE IF NOT EXISTS credential (
 CREATE UNIQUE INDEX IF NOT EXISTS credential_one_active
     ON credential (cd_project) WHERE is_active = 1;
 
+CREATE TABLE IF NOT EXISTS update_request (
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    cd_project integer REFERENCES projects ON DELETE SET NULL,
+    cd_release integer REFERENCES ota_release ON DELETE SET NULL,
+    status integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS update_request_time ON update_request(requested_at);
+CREATE INDEX IF NOT EXISTS update_request_project ON update_request(cd_project);
+
 COMMIT;

@@ -15,7 +15,7 @@ exports.initialize = async function () {
 
 exports.latestRelease = async function (projectName) {
   const result = await db.query(`
-    SELECT p.cd_project, p.ado_organization, p.ado_project, r.version, r.ado_build_id,
+    SELECT p.cd_project, p.ado_organization, p.ado_project, r.cd_release, r.version, r.ado_build_id,
            r.artifact_name, c.secret_ref
     FROM ota_release r
     JOIN projects p USING (cd_project)
