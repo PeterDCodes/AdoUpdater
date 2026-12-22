@@ -19,9 +19,5 @@ BEGIN
         (project_id, '1.0.2', 102, extract(epoch FROM DATE '2026-01-02'), 1),
         (project_id, '1.0.3', 103, extract(epoch FROM DATE '2026-01-03'), 0)
     ON CONFLICT (cd_project, version) DO NOTHING;
-
-    INSERT INTO credential (cd_project, secret_ref, expires_at, is_active)
-    VALUES (project_id, 'ADO_PAT', extract(epoch FROM DATE '2027-01-01'), 0)
-    ON CONFLICT (cd_project, secret_ref) DO NOTHING;
 END;
 $$;

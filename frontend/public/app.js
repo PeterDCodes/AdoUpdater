@@ -17,7 +17,7 @@ const pages = {
   },
   credentials: {
     name: 'Credential', id: 'cd_credential',
-    fields: { cd_project: 'Project', secret_ref: 'Token variable', expires_at: 'Expires (local)', is_active: 'Active' }
+    fields: { cd_project: 'Project', token: 'Personal access token', expires_at: 'Expires (local)', is_active: 'Active' }
   }
 };
 let key = '', page = 'overview', data, days = 30, generation = 0;
@@ -51,6 +51,10 @@ async function refresh() {
 
 $('#login').onsubmit = event => {
   event.preventDefault();
+  if (!window.isSecureContext) {
+    $('#error').textContent = 'Use HTTPS or localhost to sign in.';
+    return;
+  }
   key = $('#key').value.trim();
   $('#key').value = '';
   refresh();
@@ -112,7 +116,7 @@ function render() {
     delete columns.is_active;
     columns.time_left = 'Time left';
     columns.is_active = fields.is_active;
-    columns.configured = 'Token';
+    delete columns.token;
   }
   for (const label of [...Object.values(columns), 'Actions']) heading.append(element('th', label));
   const body = table.createTBody();
@@ -125,7 +129,6 @@ function render() {
         const project = data.projects.find(p => p.cd_project === value);
         cell.textContent = project ? projectName(project) : value;
       } else if (dates.includes(field)) cell.textContent = new Date(value * 1000).toLocaleString();
-      else if (field === 'configured') cell.textContent = value ? 'Configured' : 'Missing';
       else if (field === 'time_left') {
         updates.push(now => { cell.textContent = timeLeft(item.expires_at - now); });
       } else if (field === 'is_active') {
@@ -146,7 +149,7 @@ function render() {
     const remove = element('button', 'Delete');
     remove.className = 'danger';
     remove.onclick = async () => {
-      if (!confirm('Delete ' + (item.ds_project_name || item.version || item.secret_ref) + '?')) return;
+      if (!confirm('Delete ' + (item.ds_project_name || item.version || 'credential #' + item.cd_credential) + '?')) return;
       try {
         await api(page + '/' + item[id], 'DELETE');
         await refresh();
@@ -168,7 +171,7 @@ function render() {
 function edit(item = {}) {
   const { name, id, fields } = pages[page];
   generation++;
-  const defaults = { artifact_name: 'dist', published_at: Math.floor(Date.now() / 1000), secret_ref: 'ADO_PAT' };
+  const defaults = { artifact_name: 'dist', published_at: Math.floor(Date.now() / 1000) };
   $('h2').textContent = (item[id] ? 'Edit ' : 'Add ') + name.toLowerCase();
   $('#warning').textContent = '';
   $('#fields').replaceChildren();
@@ -200,9 +203,13 @@ function edit(item = {}) {
     if (field === 'is_active') label.prepend(input);
     else label.append(input);
     $('#fields').append(label);
-    if (field === 'secret_ref') {
-      input.pattern = 'ADO_PAT(_[A-Z0-9_]+)?';
-      $('#fields').append(element('p', 'Enter the backend variable name, e.g. ADO_PAT_MOBILE. Never paste a token here.'));
+    if (field === 'token') {
+      input.type = 'password';
+      input.autocomplete = 'new-password';
+      input.required = !item[id];
+      input.value = '';
+      if (item[id]) input.placeholder = 'Leave blank to keep current token';
+      dialog.onclose = () => { input.value = ''; };
     }
   }
   $('#editor').onsubmit = async event => {

@@ -21,12 +21,12 @@ exports.cleanup = async function () {
 
 const day = 86400;
 
-exports.overview = async function (days, configured) {
+exports.overview = async function (days) {
   const now = Math.floor(Date.now() / 1000);
   const start = (Math.floor(now / day) - days + 1) * day;
   const { rows } = await db.query(`
     SELECT p.cd_project, p.ds_project_name AS name, r.version, r.ado_build_id AS build,
-           r.published_at::float8 AS published, r.active, c.secret_ref, c.expires_at::float8 AS expiry
+           r.published_at::float8 AS published, r.active, c.expires_at::float8 AS expiry
     FROM projects p
     LEFT JOIN LATERAL (
       SELECT *, count(*) OVER ()::int AS active FROM ota_release
@@ -49,9 +49,9 @@ exports.overview = async function (days, configured) {
     date: new Date((start + i * day) * 1000).toISOString().slice(0, 10),
     success: 0, failed: 0, releases: 0
   }));
-  const projects = rows.map(({ secret_ref, expiry, ...row }) => {
-    const credential = !secret_ref ? 'Missing' : expiry <= now ? 'Expired'
-      : !configured(secret_ref) ? 'Unconfigured' : expiry <= now + 30 * day ? 'Expiring soon' : 'Valid';
+  const projects = rows.map(({ expiry, ...row }) => {
+    const credential = expiry == null ? 'Missing' : expiry <= now ? 'Expired'
+      : expiry <= now + 30 * day ? 'Expiring soon' : 'Valid';
     const ready = !!row.active && ['Valid', 'Expiring soon'].includes(credential);
     return { ...row, credential, ready, requests: 0, failed: 0 };
   });

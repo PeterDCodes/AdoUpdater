@@ -61,7 +61,12 @@ exports.getRelease = async function (value, event = {}) {
 
   event.project = release.cd_project;
   event.release = release.cd_release;
-  const token = release.secret_ref && process.env[release.secret_ref];
+  let token;
+  try {
+    if (release.token_ciphertext) token = require('./tokens').decrypt(release);
+  } catch {
+    console.warn('Credential authentication failed for project', release.cd_project);
+  }
   if (!token) return { status: 503, body: { error: 'Azure credential unavailable' } };
 
   const { cd_project } = release;
